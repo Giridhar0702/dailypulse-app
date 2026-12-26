@@ -1,0 +1,602 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
+import type {
+  ActiveAlert,
+  AppData,
+  AppSettings,
+  Reminder,
+  ScheduledOccurrence,
+  TabId,
+} from './types';
+import { DEFAULT_SETTINGS, STARTER_REMINDERS } from './data/presets';
+import { getTodayKey, isTimeInQuietHours } from './utils/date';
+import { buildOccurrencesForDate, findNextOccurrence } from './utils/scheduler';
+import { exportAppDataJson, loadAppData, parseImportedData, saveAppData } from './utils/storage';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  sendSystemNotification,
+  triggerVibration,
+} from './utils/notifications';
+import {
+  getNativeNotificationPermission,
+  isNativePlatform,
+  requestNativeNotificationPermission,
+  sendNativeTestNotification,
+  syncNativeScheduledNotifications,
+} from './utils/nativeNotifications';
+import { playDoneChime, playReminderChime } from './utils/sound';
+import { BottomNav } from './components/BottomNav';
+import { TodayView } from './components/TodayView';
+import { RemindersView } from './components/RemindersView';
+import { ProgressView } from './components/ProgressView';
+import { SettingsView } from './components/SettingsView';
+import { ReminderFormModal } from './components/ReminderFormModal';
+import { AlertModal } from './components/AlertModal';
+import { InstallModal } from './components/InstallModal';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+export function App() {
+  const [data, setData] = useState<AppData>(() => loadAppData());
+  const [activeTab, setActiveTab] = useState<TabId>('today');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    getNotificationPermission()
+  );
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingReminder, setEditingReminder] = useState<Reminder | null>(null);
+  const [activeAlert, setActiveAlert] = useState<ActiveAlert | null>(null);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const notifiedKeysRef = useRef<Map<string, number>>(new Map());
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === message ? null : prev));
+    }, 2800);
+  }, []);
+
+  // Persist data
+  useEffect(() => {
+    saveAppData(data);
+  }, [data]);
+
+  // Apply theme
+  useEffect(() => {
+    const root = document.documentElement;
+    const apply = () => {
+      const mode = data.settings.theme;
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const useDark = mode === 'dark' || (mode === 'system' && prefersDark);
+      root.classList.toggle('dark', useDark);
+    };
+    apply();
+    if (data.settings.theme === 'system') {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      mq.addEventListener('change', apply);
+      return () => mq.removeEventListener('change', apply);
+    }
+  }, [data.settings.theme]);
+
+  // Capture PWA install prompt
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  // Quick-add URL shortcut (?action=add)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('action') === 'add') {
+      setEditingReminder(null);
+      setFormOpen(true);
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
+
+  // Live clock tick every 10 seconds
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 10_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const todayKey = getTodayKey(new Date(nowMs));
+
+  const todayOccurrences = useMemo(
+    () => buildOccurrencesForDate(data.reminders, data.completions, data.snoozes, todayKey, nowMs),
+    [data.reminders, data.completions, data.snoozes, todayKey, nowMs]
+  );
+
+  const nextOccurrence = useMemo(
+    () => findNextOccurrence(todayOccurrences, nowMs),
+    [todayOccurrences, nowMs]
+  );
+
+  const dueCount = useMemo(
+    () => todayOccurrences.filter((o) => o.status === 'due').length,
+    [todayOccurrences]
+  );
+
+  const markDone = useCallback(
+    (occ: { occurrenceKey: string; reminder: Reminder; scheduledTime: string }) => {
+      setData((prev) => {
+        const nextSnoozes = { ...prev.snoozes };
+        delete nextSnoozes[occ.occurrenceKey];
+        return {
+          ...prev,
+          snoozes: nextSnoozes,
+          completions: {
+            ...prev.completions,
+            [occ.occurrenceKey]: {
+              occurrenceKey: occ.occurrenceKey,
+              reminderId: occ.reminder.id,
+              date: todayKey,
+              scheduledTime: occ.scheduledTime,
+              status: 'done',
+              completedAt: Date.now(),
+            },
+          },
+        };
+      });
+      if (data.settings.soundEnabled) playDoneChime();
+      setActiveAlert((prev) => (prev?.occurrenceKey === occ.occurrenceKey ? null : prev));
+      showToast(occ.reminder.kind === 'medicine' ? 'Tablet marked taken!' : 'Marked as done!');
+    },
+    [data.settings.soundEnabled, showToast, todayKey]
+  );
+
+  const skipOccurrence = useCallback(
+    (occ: { occurrenceKey: string; reminder: Reminder; scheduledTime: string }) => {
+      setData((prev) => {
+        const nextSnoozes = { ...prev.snoozes };
+        delete nextSnoozes[occ.occurrenceKey];
+        return {
+          ...prev,
+          snoozes: nextSnoozes,
+          completions: {
+            ...prev.completions,
+            [occ.occurrenceKey]: {
+              occurrenceKey: occ.occurrenceKey,
+              reminderId: occ.reminder.id,
+              date: todayKey,
+              scheduledTime: occ.scheduledTime,
+              status: 'skipped',
+              completedAt: Date.now(),
+            },
+          },
+        };
+      });
+      setActiveAlert((prev) => (prev?.occurrenceKey === occ.occurrenceKey ? null : prev));
+      showToast('Skipped for today.');
+    },
+    [showToast, todayKey]
+  );
+
+  const undoOccurrence = useCallback(
+    (occ: ScheduledOccurrence) => {
+      setData((prev) => {
+        const next = { ...prev.completions };
+        delete next[occ.occurrenceKey];
+        return { ...prev, completions: next };
+      });
+      showToast('Restored to pending.');
+    },
+    [showToast]
+  );
+
+  const snoozeOccurrence = useCallback(
+    (occ: { occurrenceKey: string; reminder: Reminder; scheduledTime: string }, minutes: number) => {
+      const until = Date.now() + minutes * 60 * 1000;
+      setData((prev) => ({
+        ...prev,
+        snoozes: {
+          ...prev.snoozes,
+          [occ.occurrenceKey]: {
+            occurrenceKey: occ.occurrenceKey,
+            reminderId: occ.reminder.id,
+            scheduledTime: occ.scheduledTime,
+            snoozeUntil: until,
+            followUpCount: (prev.snoozes[occ.occurrenceKey]?.followUpCount || 0) + 1,
+          },
+        },
+      }));
+      notifiedKeysRef.current.delete(occ.occurrenceKey);
+      setActiveAlert((prev) => (prev?.occurrenceKey === occ.occurrenceKey ? null : prev));
+      showToast(`Snoozed for ${minutes} min.`);
+    },
+    [showToast]
+  );
+
+  // Listen for Service Worker notification clicks
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (msg?.type !== 'NOTIFICATION_ACTION') return;
+      const occ = todayOccurrences.find((o) => o.occurrenceKey === msg.occurrenceKey);
+      if (!occ) return;
+      if (msg.action === 'done') {
+        markDone(occ);
+      } else if (msg.action === 'snooze') {
+        snoozeOccurrence(occ, data.settings.defaultSnoozeMinutes);
+      } else {
+        setActiveAlert({
+          occurrenceKey: occ.occurrenceKey,
+          reminder: occ.reminder,
+          scheduledTime: occ.scheduledTime,
+          triggeredAt: Date.now(),
+          isFollowUp: false,
+        });
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [data.settings.defaultSnoozeMinutes, markDone, snoozeOccurrence, todayOccurrences]);
+
+  // Trigger alerts when reminders become due (and follow-up alerts for medicines)
+  useEffect(() => {
+    const inQuietHours =
+      data.settings.quietHoursEnabled &&
+      isTimeInQuietHours(new Date(nowMs), data.settings.quietHoursStart, data.settings.quietHoursEnd);
+
+    for (const occ of todayOccurrences) {
+      if (occ.status !== 'due') continue;
+
+      const lastNotified = notifiedKeysRef.current.get(occ.occurrenceKey);
+      const isMedicine = occ.reminder.kind === 'medicine';
+      const followUpMs = isMedicine && occ.reminder.followUpMinutes ? occ.reminder.followUpMinutes * 60 * 1000 : 0;
+
+      // Only alert if freshly due (within 25m) or overdue follow-up for medicine
+      const dueTime = occ.snoozeUntil && occ.snoozeUntil <= nowMs ? occ.snoozeUntil : occ.scheduledTimestamp;
+      const sinceDueMs = nowMs - dueTime;
+
+      const shouldFirstNotify = lastNotified === undefined && sinceDueMs >= 0 && sinceDueMs <= 25 * 60 * 1000;
+      const shouldFollowUp =
+        lastNotified !== undefined && followUpMs > 0 && nowMs - lastNotified >= followUpMs;
+
+      if (!shouldFirstNotify && !shouldFollowUp) continue;
+
+      notifiedKeysRef.current.set(occ.occurrenceKey, nowMs);
+
+      const silentByQuietHours = inQuietHours && !isMedicine;
+      if (!silentByQuietHours) {
+        if (data.settings.soundEnabled) playReminderChime(isMedicine);
+        if (data.settings.vibrationEnabled) triggerVibration(isMedicine);
+        if (data.settings.notificationsEnabled) {
+          sendSystemNotification(occ.reminder, occ.occurrenceKey, occ.scheduledTime, shouldFollowUp);
+        }
+      }
+
+      setActiveAlert((curr) =>
+        curr
+          ? curr
+          : {
+              occurrenceKey: occ.occurrenceKey,
+              reminder: occ.reminder,
+              scheduledTime: occ.scheduledTime,
+              triggeredAt: nowMs,
+              isFollowUp: shouldFollowUp,
+            }
+      );
+      break;
+    }
+  }, [data.settings, nowMs, todayOccurrences]);
+
+  // Check native notification permission on Capacitor Android
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    getNativeNotificationPermission().then((perm) => setNotifPermission(perm));
+  }, []);
+
+  // Re-schedule native Android alarms whenever reminders or notification setting changes
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    syncNativeScheduledNotifications(data.reminders, data.settings.notificationsEnabled);
+  }, [data.reminders, data.settings.notificationsEnabled]);
+
+  const handleRequestPermission = async () => {
+    if (isNativePlatform()) {
+      const granted = await requestNativeNotificationPermission();
+      setNotifPermission(granted ? 'granted' : 'denied');
+      if (granted) {
+        showToast('Android notifications enabled!');
+        setData((prev) => ({
+          ...prev,
+          settings: { ...prev.settings, notificationsEnabled: true },
+        }));
+      } else {
+        showToast('Please allow notifications in Android Settings.');
+      }
+      return;
+    }
+    const result = await requestNotificationPermission();
+    setNotifPermission(result);
+    if (result === 'granted') {
+      showToast('Notifications enabled!');
+      setData((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, notificationsEnabled: true },
+      }));
+    } else if (result === 'denied') {
+      showToast('Notifications blocked in browser settings.');
+    }
+  };
+
+  const handleTestNotification = async () => {
+    const sample: Reminder = {
+      id: 'test-alert',
+      title: 'Test Tablet Reminder',
+      kind: 'medicine',
+      enabled: true,
+      icon: '💊',
+      color: 'rose',
+      dosage: '1 tablet',
+      foodTiming: 'after_food',
+      notes: 'Great! Your sound, vibration & process alert are working.',
+      steps: ['Check notification sound', 'Verify pop-up card looks clear'],
+      persistent: false,
+      createdAt: Date.now(),
+    };
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (data.settings.soundEnabled) playReminderChime(true);
+    if (data.settings.vibrationEnabled) triggerVibration(true);
+    if (isNativePlatform()) {
+      await sendNativeTestNotification();
+    } else if (notifPermission === 'granted') {
+      await sendSystemNotification(sample, `test-${Date.now()}`, hhmm, false);
+    }
+    setActiveAlert({
+      occurrenceKey: `test-${Date.now()}`,
+      reminder: sample,
+      scheduledTime: hhmm,
+      triggeredAt: Date.now(),
+      isFollowUp: false,
+    });
+  };
+
+  const handleSaveReminder = (reminder: Reminder) => {
+    setData((prev) => {
+      const exists = prev.reminders.some((r) => r.id === reminder.id);
+      return {
+        ...prev,
+        reminders: exists
+          ? prev.reminders.map((r) => (r.id === reminder.id ? reminder : r))
+          : [...prev.reminders, reminder],
+      };
+    });
+    setFormOpen(false);
+    setEditingReminder(null);
+    showToast(editingReminder ? 'Reminder updated!' : 'Reminder added!');
+  };
+
+  const handleToggleEnabled = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      reminders: prev.reminders.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
+    }));
+  };
+
+  const handleDeleteReminder = (id: string) => {
+    setData((prev) => ({
+      ...prev,
+      reminders: prev.reminders.filter((r) => r.id !== id),
+    }));
+    showToast('Reminder deleted.');
+  };
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    setData((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...patch },
+    }));
+  };
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) {
+      setInstallGuideOpen(true);
+      return;
+    }
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      showToast('DailyPulse installed!');
+    }
+    setInstallPrompt(null);
+  };
+
+  const handleExportBackup = () => {
+    const json = exportAppDataJson(data);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dailypulse-backup-${todayKey}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup exported.');
+  };
+
+  const handleImportBackup = (rawJson: string) => {
+    const parsed = parseImportedData(rawJson);
+    if (!parsed) {
+      showToast('Invalid backup file.');
+      return;
+    }
+    setData(parsed);
+    showToast('Backup restored!');
+  };
+
+  const handleResetDefaults = () => {
+    setData({
+      reminders: STARTER_REMINDERS,
+      completions: {},
+      snoozes: {},
+      settings: DEFAULT_SETTINGS,
+    });
+    showToast('Starter reminders restored.');
+  };
+
+  return (
+    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      <main className="max-w-lg mx-auto px-4 pt-5 safe-top">
+        {activeTab === 'today' && (
+          <TodayView
+            occurrences={todayOccurrences}
+            nextOccurrence={nextOccurrence}
+            nowMs={nowMs}
+            notificationPermission={notifPermission}
+            onRequestPermission={handleRequestPermission}
+            onMarkDone={markDone}
+            onUndo={undoOccurrence}
+            onSkip={skipOccurrence}
+            onSnooze={snoozeOccurrence}
+            onOpenAlert={(occ) =>
+              setActiveAlert({
+                occurrenceKey: occ.occurrenceKey,
+                reminder: occ.reminder,
+                scheduledTime: occ.scheduledTime,
+                triggeredAt: Date.now(),
+                isFollowUp: false,
+              })
+            }
+          />
+        )}
+
+        {activeTab === 'reminders' && (
+          <RemindersView
+            reminders={data.reminders}
+            onToggleEnabled={handleToggleEnabled}
+            onEdit={(r) => {
+              setEditingReminder(r);
+              setFormOpen(true);
+            }}
+            onDelete={handleDeleteReminder}
+            onPreviewAlert={(reminder) => {
+              const now = new Date();
+              const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+              if (data.settings.soundEnabled) playReminderChime(reminder.kind === 'medicine');
+              setActiveAlert({
+                occurrenceKey: `preview-${reminder.id}`,
+                reminder,
+                scheduledTime: reminder.time || hhmm,
+                triggeredAt: Date.now(),
+                isFollowUp: false,
+              });
+            }}
+          />
+        )}
+
+        {activeTab === 'progress' && (
+          <ProgressView reminders={data.reminders} completions={data.completions} />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            settings={data.settings}
+            notificationPermission={notifPermission}
+            canInstallPwa={Boolean(installPrompt)}
+            onUpdateSettings={handleUpdateSettings}
+            onRequestPermission={handleRequestPermission}
+            onTestNotification={handleTestNotification}
+            onInstallPwa={handleInstallPwa}
+            onOpenInstallGuide={() => setInstallGuideOpen(true)}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            onResetDefaults={handleResetDefaults}
+          />
+        )}
+      </main>
+
+      {/* Floating Add Button */}
+      {(activeTab === 'today' || activeTab === 'reminders') && (
+        <button
+          type="button"
+          aria-label="Add reminder"
+          onClick={() => {
+            setEditingReminder(null);
+            setFormOpen(true);
+          }}
+          className="fixed right-4 bottom-24 sm:right-[calc(50%-15rem)] z-20 w-14 h-14 rounded-2xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white shadow-lg shadow-teal-600/30 flex items-center justify-center transition-all"
+        >
+          <Plus className="w-7 h-7" strokeWidth={2.5} />
+        </button>
+      )}
+
+      <BottomNav activeTab={activeTab} onChange={setActiveTab} dueCount={dueCount} />
+
+      {/* Reminder Create / Edit Modal */}
+      {formOpen && (
+        <ReminderFormModal
+          initial={editingReminder}
+          onSave={handleSaveReminder}
+          onClose={() => {
+            setFormOpen(false);
+            setEditingReminder(null);
+          }}
+        />
+      )}
+
+      {/* Actionable Process Alert Modal */}
+      {activeAlert && (
+        <AlertModal
+          alert={activeAlert}
+          defaultSnoozeMinutes={data.settings.defaultSnoozeMinutes}
+          onDone={() => {
+            if (activeAlert.occurrenceKey.startsWith('test-') || activeAlert.occurrenceKey.startsWith('preview-')) {
+              if (data.settings.soundEnabled) playDoneChime();
+              setActiveAlert(null);
+              showToast('Great! Alert preview completed.');
+              return;
+            }
+            markDone(activeAlert);
+          }}
+          onSnooze={(mins) => {
+            if (activeAlert.occurrenceKey.startsWith('test-') || activeAlert.occurrenceKey.startsWith('preview-')) {
+              setActiveAlert(null);
+              showToast(`Test snooze: +${mins}m`);
+              return;
+            }
+            snoozeOccurrence(activeAlert, mins);
+          }}
+          onSkip={() => {
+            if (activeAlert.occurrenceKey.startsWith('test-') || activeAlert.occurrenceKey.startsWith('preview-')) {
+              setActiveAlert(null);
+              return;
+            }
+            skipOccurrence(activeAlert);
+          }}
+          onClose={() => setActiveAlert(null)}
+        />
+      )}
+
+      {/* Phone Install Guide Modal */}
+      {installGuideOpen && <InstallModal onClose={() => setInstallGuideOpen(false)} />}
+
+      {/* Toast */}
+      {toast && (
+        <div className="fixed top-4 inset-x-0 z-[60] flex justify-center px-4 pointer-events-none">
+          <div className="px-4 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-lg animate-slide-up">
+            {toast}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
