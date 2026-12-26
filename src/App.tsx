@@ -661,11 +661,13 @@ export function App() {
         />
       )}
 
-      {/* Actionable Process Alert Modal */}
+      {/* Full-Screen Alarm Page */}
       {activeAlert && (
         <AlertModal
           alert={activeAlert}
           defaultSnoozeMinutes={data.settings.defaultSnoozeMinutes}
+          soundEnabled={data.settings.soundEnabled}
+          vibrationEnabled={data.settings.vibrationEnabled}
           onDone={() => {
             if (activeAlert.occurrenceKey.startsWith('test-') || activeAlert.occurrenceKey.startsWith('preview-')) {
               if (data.settings.soundEnabled) playDoneChime();
