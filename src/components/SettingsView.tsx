@@ -298,7 +298,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => {
-              if (confirm('Reset all reminders back to the starter examples?')) {
+              if (confirm('Clear all reminders and history from this device?')) {
                 onResetDefaults();
               }
             }}
@@ -306,7 +306,7 @@ export function SettingsView({
           >
             <RotateCcw className="w-[18px] h-[18px] text-rose-500 shrink-0" strokeWidth={1.8} />
             <span className="text-[14px] font-medium text-rose-600 dark:text-rose-400">
-              Reset starter reminders
+              Clear all reminders
             </span>
           </button>
         </div>

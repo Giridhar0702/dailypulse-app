@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { CalendarClock, Pill, Plus, Repeat, Trash2, X } from 'lucide-react';
 import type { FoodTiming, Reminder, ReminderKind } from '../types';
 import { COLOR_OPTIONS, ICON_OPTIONS, QUICK_TEMPLATES } from '../data/presets';
 
@@ -120,38 +120,67 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
     onSave(reminder);
   };
 
+  const typeTabs: Array<{ id: ReminderKind; label: string; Icon: typeof Repeat }> = [
+    { id: 'interval', label: 'Interval', Icon: Repeat },
+    { id: 'daily', label: 'Daily Task', Icon: CalendarClock },
+    { id: 'medicine', label: 'Medicine', Icon: Pill },
+  ];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm">
-      <div className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#131820] shadow-2xl border border-slate-200/70 dark:border-white/[0.08] animate-slide-up">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-white/[0.06] shrink-0">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            {initial ? 'Edit Reminder' : 'New Reminder'}
-          </h2>
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-[3px] sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[440px] max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#131820] shadow-[0_24px_64px_rgba(15,23,42,0.24)] border border-slate-200/70 dark:border-white/[0.08] overflow-hidden animate-slide-up"
+      >
+        {/* Drag handle (mobile) */}
+        <div className="flex justify-center pt-2.5 sm:hidden shrink-0">
+          <span className="w-9 h-1 rounded-full bg-slate-200 dark:bg-slate-700" />
+        </div>
+
+        {/* Sticky Header */}
+        <div className="flex items-center justify-between px-6 pt-4 pb-3.5 border-b border-slate-100 dark:border-white/[0.06] shrink-0">
+          <div>
+            <h2 className="text-[18px] font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
+              {initial ? 'Edit Reminder' : 'New Reminder'}
+            </h2>
+            <p className="text-[12px] text-slate-400 mt-0.5">
+              {initial ? 'Update schedule or details' : 'Configure time, frequency & alerts'}
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="w-8 h-8 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-5 flex-1">
+        {/* Scrollable Body (scrollbar hidden cleanly) */}
+        <form
+          id="reminder-form"
+          onSubmit={handleSubmit}
+          className="overflow-y-auto no-scrollbar px-6 py-5 space-y-5 flex-1"
+        >
+          {/* Quick Templates */}
           {!initial && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Quick Templates
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Templates
               </p>
-              <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
                 {QUICK_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.label}
                     type="button"
                     onClick={() => applyTemplate(tpl.draft)}
-                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 transition-colors"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100/90 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 transition-colors"
                   >
-                    <span>{tpl.draft.icon}</span>
+                    <span className="text-[13px]">{tpl.draft.icon}</span>
                     <span>{tpl.label}</span>
                   </button>
                 ))}
@@ -159,50 +188,44 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
             </div>
           )}
 
-          {/* Reminder Type */}
+          {/* Segmented Reminder Type */}
           <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Reminder Type
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: 'interval', label: 'Repeat Interval', emoji: '🔁' },
-                  { id: 'daily', label: 'Daily Task', emoji: '✅' },
-                  { id: 'medicine', label: 'Tablet / Meds', emoji: '💊' },
-                ] as const
-              ).map((opt) => {
-                const selected = kind === opt.id;
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Type
+            </p>
+            <div className="grid grid-cols-3 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80">
+              {typeTabs.map(({ id, label, Icon }) => {
+                const selected = kind === id;
                 return (
                   <button
-                    key={opt.id}
+                    key={id}
                     type="button"
                     onClick={() => {
-                      setKind(opt.id);
+                      setKind(id);
                       if (!initial) {
-                        if (opt.id === 'medicine') {
+                        if (id === 'medicine') {
                           setIcon('💊');
                           setColor('rose');
                           setPersistent(true);
-                        } else if (opt.id === 'daily') {
+                        } else if (id === 'daily') {
                           setIcon('🚶');
                           setColor('emerald');
                           setPersistent(false);
                         } else {
                           setIcon('💧');
-                          setColor('sky');
+                          setColor('teal');
                           setPersistent(false);
                         }
                       }
                     }}
-                    className={`flex flex-col items-center gap-1 py-2.5 px-2 rounded-2xl border text-xs font-semibold transition-all ${
+                    className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-[12px] font-semibold transition-all ${
                       selected
-                        ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-500 text-teal-700 dark:text-teal-300 shadow-xs'
-                        : 'bg-white dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        ? 'bg-white dark:bg-[#1e2633] text-slate-900 dark:text-white shadow-[0_1px_4px_rgba(15,23,42,0.08)]'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     }`}
                   >
-                    <span className="text-lg">{opt.emoji}</span>
-                    <span className="text-center leading-tight">{opt.label}</span>
+                    <Icon className="w-3.5 h-3.5" strokeWidth={2.2} />
+                    <span>{label}</span>
                   </button>
                 );
               })}
@@ -211,8 +234,8 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
 
           {/* Title */}
           <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              What should I remind you?
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Reminder Name
             </label>
             <input
               type="text"
@@ -223,300 +246,314 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
               }}
               placeholder={
                 kind === 'medicine'
-                  ? 'e.g., Vitamin D / Morning tablet'
+                  ? 'e.g., Vitamin D or Morning tablet'
                   : kind === 'interval'
                     ? 'e.g., Drink water'
-                    : 'e.g., Morning walk or Eat greens'
+                    : 'e.g., Morning walk'
               }
-              className="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="w-full px-4 py-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-transparent focus:border-teal-500/40 focus:bg-white dark:focus:bg-[#19202b] text-[14px] font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-500/10 transition-all"
             />
           </div>
 
-          {/* Icon & Color */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Icon & Color
-            </label>
-            <div className="flex flex-wrap gap-1.5">
+          {/* Compact Icon & Color Row */}
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Appearance
+            </p>
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
               {ICON_OPTIONS.map((em) => (
                 <button
                   key={em}
                   type="button"
                   onClick={() => setIcon(em)}
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center text-lg transition-all ${
+                  className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-[17px] transition-all ${
                     icon === em
-                      ? 'bg-teal-100 dark:bg-teal-900/70 ring-2 ring-teal-500 scale-105'
-                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      ? 'bg-slate-900 dark:bg-white shadow-xs scale-105'
+                      : 'bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200/70 dark:hover:bg-slate-700'
                   }`}
                 >
                   {em}
                 </button>
               ))}
             </div>
-            <div className="flex gap-2.5 pt-1">
+            <div className="flex items-center gap-2.5 pt-0.5">
               {COLOR_OPTIONS.map((c) => (
                 <button
                   key={c.id}
                   type="button"
                   aria-label={c.label}
                   onClick={() => setColor(c.id)}
-                  className={`w-7 h-7 rounded-full ${c.dot} transition-transform ${
-                    color === c.id ? 'ring-2 ring-offset-2 ring-slate-700 dark:ring-white dark:ring-offset-slate-900 scale-110' : ''
+                  className={`w-6 h-6 rounded-full ${c.dot} transition-transform ${
+                    color === c.id
+                      ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#131820] scale-110'
+                      : 'opacity-80 hover:opacity-100'
                   }`}
                 />
               ))}
             </div>
           </div>
 
-          {/* Schedule fields */}
-          {kind === 'interval' ? (
-            <div className="space-y-3 p-4 rounded-2xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/70 dark:border-sky-900/60">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  Repeat Every
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    min={5}
-                    max={720}
-                    value={intervalMinutes}
-                    onChange={(e) => setIntervalMinutes(Number(e.target.value))}
-                    className="w-20 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center font-semibold text-sm"
-                  />
-                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">min</span>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {INTERVAL_CHIPS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setIntervalMinutes(m)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                      intervalMinutes === m
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {m < 60 ? `${m}m` : m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}m`}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Start Time</label>
-                  <input
-                    type="time"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-600 dark:text-slate-300">End Time</label>
-                  <input
-                    type="time"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-medium"
-                  />
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <div>
-                <label className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  Reminder Time
-                </label>
-                <input
-                  type="time"
-                  value={time}
-                  onChange={(e) => setTime(e.target.value)}
-                  className="mt-1.5 w-full px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-base font-semibold"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">Active Days</label>
-                <div className="grid grid-cols-7 gap-1.5 mt-1.5">
-                  {DAY_LABELS.map((lbl, idx) => {
-                    const active = daysOfWeek.includes(idx);
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => toggleDay(idx)}
-                        className={`h-9 rounded-xl text-xs font-bold transition-colors ${
-                          active
-                            ? 'bg-teal-600 text-white'
-                            : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        {lbl}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Schedule Section (Neutral, Refined Surface) */}
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Schedule
+            </p>
 
-          {/* Medicine / Process notification fields */}
-          {kind === 'medicine' && (
-            <div className="space-y-3 p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/60">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">Dosage</label>
-                  <input
-                    type="text"
-                    value={dosage}
-                    onChange={(e) => setDosage(e.target.value)}
-                    placeholder="1 tablet"
-                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                  />
+            {kind === 'interval' ? (
+              <div className="rounded-2xl border border-slate-200/70 dark:border-white/[0.07] bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">
+                    Repeat every
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={5}
+                      max={720}
+                      value={intervalMinutes}
+                      onChange={(e) => setIntervalMinutes(Number(e.target.value))}
+                      className="w-20 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-center font-semibold text-[13px] tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    />
+                    <span className="text-[12px] text-slate-400">min</span>
+                  </div>
                 </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">Food Timing</label>
-                  <select
-                    value={foodTiming}
-                    onChange={(e) => setFoodTiming(e.target.value as FoodTiming)}
-                    className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
-                  >
-                    <option value="after_food">After food</option>
-                    <option value="before_food">Before food</option>
-                    <option value="with_food">With food</option>
-                    <option value="anytime">Anytime</option>
-                  </select>
-                </div>
-              </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Follow-up alert if not taken
-                </label>
                 <div className="flex flex-wrap gap-1.5">
-                  {FOLLOWUP_CHIPS.map((m) => (
+                  {INTERVAL_CHIPS.map((m) => (
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setFollowUpMinutes(m)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                        followUpMinutes === m
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                      onClick={() => setIntervalMinutes(m)}
+                      className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all ${
+                        intervalMinutes === m
+                          ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/[0.08] hover:border-slate-300'
                       }`}
                     >
-                      {m === 0 ? 'Off' : `Every ${m}m`}
+                      {m < 60 ? `${m}m` : m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}m`}
                     </button>
                   ))}
                 </div>
-              </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Process Checklist Steps
-                </label>
-                {steps.map((s, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <span className="flex-1 text-xs px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                      {idx + 1}. {s}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSteps((prev) => prev.filter((_, i) => i !== idx))}
-                      className="p-1.5 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/40 rounded-lg"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+                  <div className="pt-2">
+                    <label className="text-[11px] font-medium text-slate-400">Active from</label>
+                    <input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-[13px] font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    />
                   </div>
-                ))}
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newStep}
-                    onChange={(e) => setNewStep(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        addStep();
-                      }
-                    }}
-                    placeholder="Add step (e.g., Drink warm water)"
-                    className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={addStep}
-                    className="px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add
-                  </button>
+                  <div className="pt-2">
+                    <label className="text-[11px] font-medium text-slate-400">Until</label>
+                    <input
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-[13px] font-medium tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    />
+                  </div>
                 </div>
               </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200/70 dark:border-white/[0.07] bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-4">
+                <div>
+                  <label className="text-[11px] font-medium text-slate-400">Time</label>
+                  <input
+                    type="time"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                    className="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-[15px] font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-slate-400">Days</label>
+                  <div className="grid grid-cols-7 gap-1.5 mt-1.5">
+                    {DAY_LABELS.map((lbl, idx) => {
+                      const active = daysOfWeek.includes(idx);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => toggleDay(idx)}
+                          className={`h-9 rounded-xl text-[12px] font-semibold transition-all ${
+                            active
+                              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                              : 'bg-white dark:bg-slate-900 text-slate-400 border border-slate-200/80 dark:border-white/[0.08]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
-              <label className="flex items-center justify-between pt-1 cursor-pointer">
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Keep alert on screen until marked taken
-                </span>
-                <input
-                  type="checkbox"
-                  checked={persistent}
-                  onChange={(e) => setPersistent(e.target.checked)}
-                  className="w-4 h-4 accent-rose-600"
-                />
-              </label>
+          {/* Medicine Details */}
+          {kind === 'medicine' && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Medicine Details
+              </p>
+              <div className="rounded-2xl border border-slate-200/70 dark:border-white/[0.07] bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-400">Dosage</label>
+                    <input
+                      type="text"
+                      value={dosage}
+                      onChange={(e) => setDosage(e.target.value)}
+                      placeholder="1 tablet"
+                      className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-[13px] focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-400">Timing</label>
+                    <select
+                      value={foodTiming}
+                      onChange={(e) => setFoodTiming(e.target.value as FoodTiming)}
+                      className="mt-1 w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-[13px] focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    >
+                      <option value="after_food">After food</option>
+                      <option value="before_food">Before food</option>
+                      <option value="with_food">With food</option>
+                      <option value="anytime">Anytime</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-medium text-slate-400">
+                    Follow-up alert if not taken
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {FOLLOWUP_CHIPS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setFollowUpMinutes(m)}
+                        className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-all ${
+                          followUpMinutes === m
+                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-white/[0.08]'
+                        }`}
+                      >
+                        {m === 0 ? 'Off' : `Every ${m}m`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[11px] font-medium text-slate-400">Checklist steps</label>
+                  {steps.map((s, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span className="flex-1 text-[12px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-slate-700 dark:text-slate-200">
+                        {idx + 1}. {s}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSteps((prev) => prev.filter((_, i) => i !== idx))}
+                        className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg"
+                        aria-label="Remove step"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newStep}
+                      onChange={(e) => setNewStep(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addStep();
+                        }
+                      }}
+                      placeholder="Add step (e.g., Warm water)"
+                      className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/[0.08] text-[12px] focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={addStep}
+                      className="px-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[12px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-white/[0.06] cursor-pointer">
+                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                    Keep alert open until marked taken
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={persistent}
+                    onChange={(e) => setPersistent(e.target.checked)}
+                    className="w-4 h-4 accent-teal-600 rounded"
+                  />
+                </label>
+              </div>
             </div>
           )}
 
           {/* Notes */}
           <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              Notes (optional)
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Notes (Optional)
             </label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={2}
-              placeholder="Helpful instruction or motivation..."
-              className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 resize-none"
+              placeholder="Add helpful context or instructions..."
+              className="w-full px-4 py-2.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 border border-transparent focus:border-teal-500/40 focus:bg-white dark:focus:bg-[#19202b] text-[13px] placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-teal-500/10 resize-none transition-all"
             />
           </div>
 
           {initial && (
-            <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 cursor-pointer">
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">Enabled</span>
+            <label className="flex items-center justify-between px-4 py-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 cursor-pointer">
+              <span className="text-[13px] font-semibold text-slate-700 dark:text-slate-200">Active</span>
               <input
                 type="checkbox"
                 checked={enabled}
                 onChange={(e) => setEnabled(e.target.checked)}
-                className="w-4 h-4 accent-teal-600"
+                className="w-4 h-4 accent-teal-600 rounded"
               />
             </label>
           )}
 
           {error && (
-            <p className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 rounded-xl">
+            <p className="text-[12px] font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 rounded-xl">
               {error}
             </p>
           )}
-
-          <div className="flex gap-2.5 pt-1 pb-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="flex-[2] py-3 rounded-2xl bg-slate-900 dark:bg-white hover:opacity-90 text-white dark:text-slate-900 font-semibold text-sm transition-opacity"
-            >
-              {initial ? 'Save Changes' : 'Create Reminder'}
-            </button>
-          </div>
         </form>
+
+        {/* Sticky Footer */}
+        <div className="px-6 py-4 border-t border-slate-100 dark:border-white/[0.06] bg-white dark:bg-[#131820] flex gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-[13px] transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="reminder-form"
+            className="flex-[2] py-3 rounded-xl bg-slate-900 dark:bg-white hover:opacity-90 active:scale-[0.99] text-white dark:text-slate-900 font-semibold text-[13px] transition-all"
+          >
+            {initial ? 'Save Changes' : 'Create Reminder'}
+          </button>
+        </div>
       </div>
     </div>
   );

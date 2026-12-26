@@ -553,7 +553,7 @@ export function App() {
       snoozes: {},
       settings: DEFAULT_SETTINGS,
     });
-    showToast('Starter reminders restored.');
+    showToast('All reminders cleared.');
   };
 
   return (
