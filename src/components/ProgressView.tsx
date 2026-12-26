@@ -1,9 +1,11 @@
-import { Flame, CheckCircle2, Trophy } from 'lucide-react';
 import type { CompletionRecord, Reminder } from '../types';
-import { getDayLabelShort } from '../utils/date';
-import { computeCurrentStreak, computeWeeklyStats, getReminderTimesForDate, makeOccurrenceKey } from '../utils/scheduler';
-import { getDateKeyOffset } from '../utils/date';
-import { getColorClasses } from '../data/presets';
+import { getDateKeyOffset, getDayLabelShort } from '../utils/date';
+import {
+  computeCurrentStreak,
+  computeWeeklyStats,
+  getReminderTimesForDate,
+  makeOccurrenceKey,
+} from '../utils/scheduler';
 
 interface ProgressViewProps {
   reminders: Reminder[];
@@ -18,7 +20,6 @@ export function ProgressView({ reminders, completions }: ProgressViewProps) {
   const weekDone = weekly.reduce((acc, d) => acc + d.done, 0);
   const weekPercent = weekTotal > 0 ? Math.round((weekDone / weekTotal) * 100) : 0;
 
-  // Per-reminder 7-day consistency
   const habitStats = reminders
     .filter((r) => r.enabled)
     .map((r) => {
@@ -43,77 +44,69 @@ export function ProgressView({ reminders, completions }: ProgressViewProps) {
     });
 
   return (
-    <div className="space-y-5 pb-28">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+    <div className="space-y-6 pb-28">
+      <div className="pt-1">
+        <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400">Last 7 days</p>
+        <h1 className="text-[26px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
           Progress
         </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-          Track your daily consistency and streaks.
-        </p>
       </div>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-2xl p-3.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
-          <div className="w-8 h-8 mx-auto rounded-xl bg-amber-100 dark:bg-amber-950/60 flex items-center justify-center mb-1.5">
-            <Flame className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          </div>
-          <p className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums">{streak}</p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Day Streak</p>
+      {/* Minimal 3-stat strip */}
+      <div className="clean-card rounded-3xl grid grid-cols-3 divide-x divide-slate-100 dark:divide-white/[0.06] py-5">
+        <div className="text-center px-2">
+          <p className="text-[26px] font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+            {streak}
+          </p>
+          <p className="text-[11px] font-medium text-slate-400 mt-1.5">Day streak</p>
         </div>
-
-        <div className="rounded-2xl p-3.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
-          <div className="w-8 h-8 mx-auto rounded-xl bg-teal-100 dark:bg-teal-950/60 flex items-center justify-center mb-1.5">
-            <CheckCircle2 className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-          </div>
-          <p className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+        <div className="text-center px-2">
+          <p className="text-[26px] font-bold text-teal-600 dark:text-teal-400 tabular-nums leading-none">
             {today ? `${today.percent}%` : '0%'}
           </p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">Today</p>
+          <p className="text-[11px] font-medium text-slate-400 mt-1.5">Today</p>
         </div>
-
-        <div className="rounded-2xl p-3.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
-          <div className="w-8 h-8 mx-auto rounded-xl bg-emerald-100 dark:bg-emerald-950/60 flex items-center justify-center mb-1.5">
-            <Trophy className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          </div>
-          <p className="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums">{weekPercent}%</p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">7-Day Avg</p>
+        <div className="text-center px-2">
+          <p className="text-[26px] font-bold text-slate-900 dark:text-white tabular-nums leading-none">
+            {weekPercent}%
+          </p>
+          <p className="text-[11px] font-medium text-slate-400 mt-1.5">7-day avg</p>
         </div>
       </div>
 
-      {/* 7-day Bar Chart */}
-      <div className="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Last 7 Days</h2>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {weekDone}/{weekTotal} completed
+      {/* Clean Bar Chart */}
+      <div className="clean-card rounded-3xl p-5">
+        <div className="flex items-baseline justify-between mb-5">
+          <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white">Daily completion</h2>
+          <span className="text-[12px] text-slate-400 tabular-nums">
+            {weekDone} / {weekTotal}
           </span>
         </div>
 
         <div className="grid grid-cols-7 gap-2 items-end h-36">
           {weekly.map((day, idx) => {
             const isToday = idx === weekly.length - 1;
-            const heightPct = Math.max(8, day.percent);
+            const barHeight = Math.max(6, day.percent);
             return (
               <div key={day.dateKey} className="flex flex-col items-center gap-2 h-full justify-end">
-                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                  {day.percent}%
-                </span>
-                <div className="w-full max-w-[30px] flex-1 bg-slate-100 dark:bg-slate-800 rounded-xl flex items-end overflow-hidden">
+                <div className="w-full max-w-[18px] flex-1 bg-slate-100 dark:bg-slate-800/80 rounded-full flex items-end overflow-hidden">
                   <div
-                    className={`w-full rounded-xl transition-all duration-500 ${
-                      isToday ? 'bg-teal-600' : day.percent >= 70 ? 'bg-emerald-500' : 'bg-teal-400/70'
+                    className={`w-full rounded-full transition-all duration-500 ${
+                      isToday
+                        ? 'bg-teal-600 dark:bg-teal-400'
+                        : day.percent > 0
+                          ? 'bg-teal-600/35 dark:bg-teal-400/35'
+                          : 'bg-transparent'
                     }`}
-                    style={{ height: `${heightPct}%` }}
+                    style={{ height: `${barHeight}%` }}
                   />
                 </div>
                 <span
-                  className={`text-[11px] font-semibold ${
-                    isToday ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400'
+                  className={`text-[11px] font-medium ${
+                    isToday ? 'text-slate-900 dark:text-white font-semibold' : 'text-slate-400'
                   }`}
                 >
-                  {isToday ? 'Today' : getDayLabelShort(day.dateKey)}
+                  {isToday ? 'Now' : getDayLabelShort(day.dateKey).slice(0, 2)}
                 </span>
               </div>
             );
@@ -121,42 +114,43 @@ export function ProgressView({ reminders, completions }: ProgressViewProps) {
         </div>
       </div>
 
-      {/* Per-habit breakdown */}
-      <section className="space-y-2.5">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white">Habit Consistency (7 Days)</h2>
-        {habitStats.length === 0 ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400">Enable a reminder to track progress.</p>
-        ) : (
-          <div className="space-y-2">
-            {habitStats.map(({ reminder, done, total, percent }) => {
-              const color = getColorClasses(reminder.color);
-              return (
-                <div
-                  key={reminder.id}
-                  className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800"
-                >
-                  <div className="flex items-center justify-between gap-3 mb-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-lg">{reminder.icon}</span>
-                      <span className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-                        {reminder.title}
-                      </span>
-                    </div>
-                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
-                      {done}/{total} ({percent}%)
+      {/* Per-habit consistency */}
+      <section className="space-y-2">
+        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          By Habit
+        </h2>
+        <div className="clean-card rounded-2xl overflow-hidden">
+          {habitStats.length === 0 ? (
+            <p className="p-5 text-[13px] text-slate-400 text-center">Enable a reminder to track progress.</p>
+          ) : (
+            habitStats.map(({ reminder, done, total, percent }, idx) => (
+              <div
+                key={reminder.id}
+                className={`px-4 py-3.5 ${
+                  idx < habitStats.length - 1 ? 'border-b border-slate-100 dark:border-white/[0.05]' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-[16px]">{reminder.icon}</span>
+                    <span className="text-[14px] font-medium text-slate-900 dark:text-slate-100 truncate">
+                      {reminder.title}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${color.dot} transition-all duration-500`}
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
+                  <span className="text-[12px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                    {done}/{total} · {percent}%
+                  </span>
                 </div>
-              );
-            })}
-          </div>
-        )}
+                <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-teal-600 dark:bg-teal-400 transition-all duration-500"
+                    style={{ width: `${percent}%` }}
+                  />
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </section>
     </div>
   );

@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Bell, Check, Clock, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { Bell, Check, ChevronRight, Clock, RotateCcw, SkipForward } from 'lucide-react';
 import type { ScheduledOccurrence } from '../types';
 import { formatCountdown, formatIntervalLabel, formatTime12h, getReadableToday } from '../utils/date';
-import { getColorClasses } from '../data/presets';
 
 interface TodayViewProps {
   occurrences: ScheduledOccurrence[];
@@ -35,11 +34,14 @@ export function TodayView({
 
   const totalCount = occurrences.length;
   const doneCount = occurrences.filter((o) => o.status === 'done').length;
+  const skippedCount = occurrences.filter((o) => o.status === 'skipped').length;
+  const pendingCount = totalCount - doneCount - skippedCount;
   const percent = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
-  const dueCount = occurrences.filter((o) => o.status === 'due').length;
 
   const filtered = occurrences.filter((o) => {
-    if (filter === 'pending') return o.status === 'due' || o.status === 'upcoming' || o.status === 'snoozed' || o.status === 'missed';
+    if (filter === 'pending') {
+      return o.status === 'due' || o.status === 'upcoming' || o.status === 'snoozed' || o.status === 'missed';
+    }
     if (filter === 'done') return o.status === 'done' || o.status === 'skipped';
     return true;
   });
@@ -48,126 +50,132 @@ export function TodayView({
   const upcomingList = filtered.filter((o) => o.status === 'upcoming' || o.status === 'snoozed' || o.status === 'missed');
   const completedList = filtered.filter((o) => o.status === 'done' || o.status === 'skipped');
 
-  const renderCard = (occ: ScheduledOccurrence) => {
-    const color = getColorClasses(occ.reminder.color);
+  // Progress ring math
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const strokeOffset = circumference - (percent / 100) * circumference;
+
+  const renderRow = (occ: ScheduledOccurrence, isLast: boolean) => {
     const isDone = occ.status === 'done';
     const isSkipped = occ.status === 'skipped';
     const isDue = occ.status === 'due';
     const isSnoozed = occ.status === 'snoozed';
+    const isMedicine = occ.reminder.kind === 'medicine';
 
     return (
       <div
         key={occ.occurrenceKey}
-        className={`rounded-2xl p-3.5 border transition-all ${
-          isDue
-            ? 'bg-white dark:bg-slate-900 border-rose-300 dark:border-rose-800 shadow-sm ring-1 ring-rose-200/70 dark:ring-rose-900/50'
-            : isDone || isSkipped
-              ? 'bg-slate-50/80 dark:bg-slate-900/50 border-slate-200/70 dark:border-slate-800/80 opacity-75'
-              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
+        className={`px-4 py-3.5 transition-colors ${
+          !isLast ? 'border-b border-slate-100 dark:border-white/[0.05]' : ''
         }`}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-center gap-3.5">
+          {/* Clean circular check button */}
           <button
             type="button"
             onClick={() => (isDone || isSkipped ? onUndo(occ) : onMarkDone(occ))}
             aria-label={isDone ? 'Undo completion' : 'Mark done'}
-            className={`mt-0.5 w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 transition-transform active:scale-95 ${
-              isDone ? 'bg-emerald-100 dark:bg-emerald-950/60' : color.bg
+            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all active:scale-90 ${
+              isDone
+                ? 'bg-teal-600 text-white'
+                : isDue
+                  ? 'border-2 border-rose-500 bg-rose-50/50 dark:bg-rose-950/30'
+                  : isSkipped
+                    ? 'border-2 border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800'
+                    : 'border-[1.8px] border-slate-300 dark:border-slate-600 hover:border-teal-500'
             }`}
           >
-            {isDone ? <Check className="w-5 h-5 text-emerald-600 dark:text-emerald-400" strokeWidth={2.8} /> : occ.reminder.icon}
+            {isDone && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
           </button>
 
-          <div className="flex-1 min-w-0" onClick={() => onOpenAlert(occ)}>
-            <div className="flex items-center gap-2">
-              <span
-                className={`text-sm font-semibold truncate ${
-                  isDone ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'
-                }`}
-              >
-                {occ.reminder.title}
-              </span>
-              {occ.reminder.kind === 'medicine' && !isDone && (
-                <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold uppercase">
-                  Tablet
+          {/* Content */}
+          <button
+            type="button"
+            onClick={() => onOpenAlert(occ)}
+            className="flex-1 min-w-0 text-left flex items-center gap-3"
+          >
+            <span
+              className={`w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 ${
+                isDone || isSkipped
+                  ? 'bg-slate-100 dark:bg-slate-800/60 grayscale opacity-60'
+                  : isMedicine
+                    ? 'bg-rose-50 dark:bg-rose-950/50'
+                    : 'bg-slate-100/90 dark:bg-slate-800/80'
+              }`}
+            >
+              {occ.reminder.icon}
+            </span>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <p
+                  className={`text-[14px] font-semibold truncate ${
+                    isDone || isSkipped
+                      ? 'line-through text-slate-400 dark:text-slate-500'
+                      : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  {occ.reminder.title}
+                </p>
+                {isMedicine && !isDone && !isSkipped && (
+                  <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-rose-500" title="Tablet" />
+                )}
+              </div>
+
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mt-0.5 truncate tabular-nums">
+                <span className="font-medium text-slate-600 dark:text-slate-300">
+                  {formatTime12h(occ.scheduledTime)}
                 </span>
-              )}
+                {occ.reminder.kind === 'interval' && occ.reminder.intervalMinutes
+                  ? ` · ${formatIntervalLabel(occ.reminder.intervalMinutes)}`
+                  : ''}
+                {isMedicine && occ.reminder.dosage ? ` · ${occ.reminder.dosage}` : ''}
+                {isDue ? ' · Due now' : ''}
+                {isSnoozed && occ.snoozeUntil ? ` · Snoozed ${formatCountdown(occ.snoozeUntil, nowMs)}` : ''}
+                {isSkipped ? ' · Skipped' : ''}
+              </p>
             </div>
+          </button>
 
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-xs text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
-                <Clock className="w-3 h-3" />
-                {formatTime12h(occ.scheduledTime)}
-              </span>
-              {occ.reminder.kind === 'interval' && occ.reminder.intervalMinutes && (
-                <span>{formatIntervalLabel(occ.reminder.intervalMinutes)}</span>
-              )}
-              {occ.reminder.kind === 'medicine' && occ.reminder.dosage && (
-                <span>{occ.reminder.dosage}</span>
-              )}
-              {isDue && <span className="text-rose-600 dark:text-rose-400 font-semibold">• Due now</span>}
-              {isSnoozed && occ.snoozeUntil && (
-                <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                  • Snoozed ({formatCountdown(occ.snoozeUntil, nowMs)})
-                </span>
-              )}
-              {occ.status === 'missed' && (
-                <span className="text-slate-400 font-medium">• Earlier</span>
-              )}
-              {isSkipped && <span className="text-slate-400 font-medium">• Skipped</span>}
-            </div>
-
-            {occ.reminder.notes && !isDone && !isSkipped && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">{occ.reminder.notes}</p>
-            )}
-          </div>
-
-          <div className="shrink-0 flex items-center gap-1">
-            {isDone || isSkipped ? (
-              <button
-                type="button"
-                onClick={() => onUndo(occ)}
-                title="Undo"
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onMarkDone(occ)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                  isDue
-                    ? 'bg-teal-600 text-white hover:bg-teal-700'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-teal-50 dark:hover:bg-teal-950/60'
-                }`}
-              >
-                {occ.reminder.kind === 'medicine' ? 'Taken' : 'Done'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {isDue && (
-          <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+          {/* Right action */}
+          {isDone || isSkipped ? (
             <button
               type="button"
-              onClick={() => onOpenAlert(occ)}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-semibold"
+              onClick={() => onUndo(occ)}
+              title="Undo"
+              className="p-2 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
-              <Play className="w-3.5 h-3.5" /> Open Alert
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <ChevronRight
+              className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0"
+              onClick={() => onOpenAlert(occ)}
+            />
+          )}
+        </div>
+
+        {/* Clean inline actions for due items */}
+        {isDue && (
+          <div className="flex items-center gap-2 mt-3 pl-9">
+            <button
+              type="button"
+              onClick={() => onMarkDone(occ)}
+              className="px-3.5 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[12px] font-semibold active:scale-95 transition-transform"
+            >
+              {isMedicine ? 'Mark Taken' : 'Done'}
             </button>
             <button
               type="button"
               onClick={() => onSnooze(occ, 10)}
-              className="flex-1 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold"
+              className="px-3.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[12px] font-medium hover:bg-slate-200/80 dark:hover:bg-slate-700 transition-colors"
             >
               Snooze 10m
             </button>
             <button
               type="button"
               onClick={() => onSkip(occ)}
-              className="px-3 py-1.5 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium"
+              className="ml-auto p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               aria-label="Skip"
             >
               <SkipForward className="w-3.5 h-3.5" />
@@ -180,76 +188,109 @@ export function TodayView({
 
   return (
     <div className="space-y-5 pb-28">
-      {/* Header */}
-      <div className="flex items-end justify-between">
+      {/* Minimal Header with Progress Ring */}
+      <div className="flex items-center justify-between pt-1">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-teal-600 dark:text-teal-400">
+          <p className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
             {getReadableToday()}
           </p>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight mt-0.5">
-            Today&apos;s Schedule
+          <h1 className="text-[26px] font-bold text-slate-900 dark:text-white tracking-tight leading-tight">
+            Today
           </h1>
         </div>
-        <div className="text-right">
-          <p className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{percent}%</p>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {doneCount}/{totalCount} done
-          </p>
+
+        <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
+          <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
+            <circle
+              cx="28"
+              cy="28"
+              r={radius}
+              fill="none"
+              strokeWidth="4"
+              className="stroke-slate-200 dark:stroke-slate-800"
+            />
+            <circle
+              cx="28"
+              cy="28"
+              r={radius}
+              fill="none"
+              strokeWidth="4"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeOffset}
+              className="stroke-teal-600 dark:stroke-teal-400 transition-all duration-500"
+            />
+          </svg>
+          <span className="absolute text-[12px] font-bold text-slate-900 dark:text-white tabular-nums">
+            {percent}%
+          </span>
         </div>
       </div>
 
-      {/* Notification permission prompt */}
+      {/* Subtle Notification Prompt */}
       {notificationPermission === 'default' && (
-        <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900">
-          <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/60 flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5 text-amber-700 dark:text-amber-300" />
+        <div className="clean-card rounded-2xl p-3.5 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/60 flex items-center justify-center shrink-0">
+            <Bell className="w-4 h-4 text-teal-600 dark:text-teal-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-bold text-amber-900 dark:text-amber-200">Turn on phone alerts</p>
-            <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
-              Get timely notifications for tablets, water & daily tasks.
+            <p className="text-[13px] font-semibold text-slate-900 dark:text-white">Enable alerts</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              Get timely reminders on your phone.
             </p>
           </div>
           <button
             type="button"
             onClick={onRequestPermission}
-            className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+            className="shrink-0 px-3 py-1.5 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-[12px] font-semibold transition-colors"
           >
-            Enable
+            Allow
           </button>
         </div>
       )}
 
-      {/* Hero Next Reminder Card */}
+      {/* Clean Up Next Card */}
       {nextOccurrence ? (
         <div
           onClick={() => onOpenAlert(nextOccurrence)}
-          className={`relative overflow-hidden rounded-3xl p-5 text-white shadow-md cursor-pointer transition-transform active:scale-[0.99] ${
-            nextOccurrence.status === 'due'
-              ? 'bg-gradient-to-br from-rose-500 to-rose-600'
-              : 'bg-gradient-to-br from-teal-600 to-emerald-600'
-          }`}
+          className="clean-card rounded-3xl p-5 cursor-pointer transition-transform active:scale-[0.99]"
         >
-          <div className="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-white/10" />
-          <div className="flex items-center justify-between gap-4 relative">
-            <div className="min-w-0">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold uppercase tracking-wide">
-                {nextOccurrence.status === 'due' ? 'Due Right Now' : 'Up Next'}
-              </span>
-              <h2 className="text-xl font-bold mt-2 truncate">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    nextOccurrence.status === 'due' ? 'bg-rose-500' : 'bg-teal-500'
+                  }`}
+                />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {nextOccurrence.status === 'due' ? 'Due Now' : 'Up Next'}
+                </span>
+              </div>
+
+              <h2 className="text-[19px] font-bold text-slate-900 dark:text-white tracking-tight mt-2 truncate">
                 {nextOccurrence.reminder.icon} {nextOccurrence.reminder.title}
               </h2>
-              <p className="text-sm text-white/90 mt-0.5">
-                {formatTime12h(nextOccurrence.scheduledTime)}
+
+              <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                <span className="tabular-nums">{formatTime12h(nextOccurrence.scheduledTime)}</span>
                 {nextOccurrence.reminder.kind === 'medicine' && nextOccurrence.reminder.dosage
-                  ? ` • ${nextOccurrence.reminder.dosage}`
+                  ? ` · ${nextOccurrence.reminder.dosage}`
                   : ''}
               </p>
             </div>
+
             <div className="text-right shrink-0">
-              <p className="text-2xl font-extrabold tabular-nums">
+              <p
+                className={`text-[22px] font-bold tabular-nums leading-none ${
+                  nextOccurrence.status === 'due'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-teal-600 dark:text-teal-400'
+                }`}
+              >
                 {nextOccurrence.status === 'due'
-                  ? 'NOW'
+                  ? 'Now'
                   : formatCountdown(
                       nextOccurrence.status === 'snoozed' && nextOccurrence.snoozeUntil
                         ? nextOccurrence.snoozeUntil
@@ -257,48 +298,64 @@ export function TodayView({
                       nowMs
                     )}
               </p>
-              <p className="text-[11px] text-white/80">
-                {nextOccurrence.status === 'due' ? 'Tap to open' : 'remaining'}
+              <p className="text-[11px] text-slate-400 mt-1">
+                {nextOccurrence.status === 'due' ? 'tap to open' : 'left'}
               </p>
             </div>
           </div>
 
-          <div className="mt-4 h-2 rounded-full bg-white/20 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-white transition-all duration-500"
-              style={{ width: `${percent}%` }}
-            />
+          <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-[12px]">
+            <span className="text-slate-500 dark:text-slate-400">
+              <strong className="text-slate-900 dark:text-white font-semibold tabular-nums">
+                {doneCount}
+              </strong>{' '}
+              of {totalCount} completed today
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMarkDone(nextOccurrence);
+              }}
+              className="px-3 py-1 rounded-full bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 font-semibold hover:bg-teal-100 dark:hover:bg-teal-900/60 transition-colors"
+            >
+              {nextOccurrence.reminder.kind === 'medicine' ? 'Mark Taken' : 'Complete'}
+            </button>
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl p-6 text-center bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
-          <div className="text-3xl mb-2">🎉</div>
-          <h2 className="text-lg font-bold">All caught up for today!</h2>
-          <p className="text-sm text-white/85 mt-1">
+        <div className="clean-card rounded-3xl p-7 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/60 flex items-center justify-center mx-auto text-2xl">
+            ✨
+          </div>
+          <h2 className="text-[16px] font-bold text-slate-900 dark:text-white mt-3">
+            All clear for today
+          </h2>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
             {totalCount === 0
-              ? 'Tap the + button below to add your first reminder.'
-              : 'Great job staying on top of your health & habits.'}
+              ? 'Tap + to create your first reminder.'
+              : 'Every task on your list is complete.'}
           </p>
         </div>
       )}
 
-      {/* Filter Pills */}
-      <div className="flex items-center gap-2">
+      {/* Segmented Control */}
+      <div className="grid grid-cols-3 p-1 rounded-2xl bg-slate-200/60 dark:bg-slate-800/70">
         {(
           [
-            { id: 'all', label: `All (${totalCount})` },
-            { id: 'pending', label: `Pending (${totalCount - doneCount - occurrences.filter((o) => o.status === 'skipped').length})` },
-            { id: 'done', label: `Done (${doneCount})` },
+            { id: 'all', label: `All · ${totalCount}` },
+            { id: 'pending', label: `Left · ${pendingCount}` },
+            { id: 'done', label: `Done · ${doneCount}` },
           ] as const
         ).map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setFilter(tab.id)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+            className={`py-2 rounded-xl text-[12px] font-semibold transition-all ${
               filter === tab.id
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+                ? 'bg-white dark:bg-[#1b222e] text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             {tab.label}
@@ -306,38 +363,42 @@ export function TodayView({
         ))}
       </div>
 
-      {/* Lists */}
+      {/* Grouped Lists */}
       {dueList.length > 0 && (
-        <section className="space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
-            Due Now ({dueCount})
+        <section className="space-y-2">
+          <h3 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+            Due Now
           </h3>
-          <div className="space-y-2.5">{dueList.map(renderCard)}</div>
+          <div className="clean-card rounded-2xl overflow-hidden">
+            {dueList.map((occ, idx) => renderRow(occ, idx === dueList.length - 1))}
+          </div>
         </section>
       )}
 
       {upcomingList.length > 0 && (
-        <section className="space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Upcoming & Earlier
+        <section className="space-y-2">
+          <h3 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Schedule
           </h3>
-          <div className="space-y-2.5">{upcomingList.map(renderCard)}</div>
+          <div className="clean-card rounded-2xl overflow-hidden">
+            {upcomingList.map((occ, idx) => renderRow(occ, idx === upcomingList.length - 1))}
+          </div>
         </section>
       )}
 
       {completedList.length > 0 && (
-        <section className="space-y-2.5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            Completed ({completedList.length})
+        <section className="space-y-2">
+          <h3 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Completed
           </h3>
-          <div className="space-y-2.5">{completedList.map(renderCard)}</div>
+          <div className="clean-card rounded-2xl overflow-hidden">
+            {completedList.map((occ, idx) => renderRow(occ, idx === completedList.length - 1))}
+          </div>
         </section>
       )}
 
       {filtered.length === 0 && (
-        <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-          Nothing here yet.
-        </div>
+        <div className="py-12 text-center text-[13px] text-slate-400">No items here.</div>
       )}
     </div>
   );

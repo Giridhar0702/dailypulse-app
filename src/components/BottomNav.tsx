@@ -16,38 +16,42 @@ const ITEMS: Array<{ id: TabId; label: string; Icon: typeof CalendarCheck2 }> = 
 
 export function BottomNav({ activeTab, onChange, dueCount }: BottomNavProps) {
   return (
-    <nav className="fixed bottom-0 inset-x-0 z-30 border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md safe-bottom">
-      <div className="max-w-lg mx-auto grid grid-cols-4 px-2 pt-2">
-        {ITEMS.map(({ id, label, Icon }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onChange(id)}
-              className={`relative flex flex-col items-center gap-1 py-1.5 rounded-2xl transition-colors ${
-                active
-                  ? 'text-teal-600 dark:text-teal-400'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-              }`}
-            >
-              <div
-                className={`relative flex items-center justify-center w-12 h-8 rounded-full transition-colors ${
-                  active ? 'bg-teal-50 dark:bg-teal-950/70' : ''
+    <div className="fixed bottom-0 inset-x-0 z-30 pointer-events-none safe-bottom px-4">
+      <nav className="pointer-events-auto max-w-md mx-auto rounded-full bg-white/90 dark:bg-[#161c26]/90 backdrop-blur-xl border border-slate-200/70 dark:border-white/[0.08] shadow-[0_8px_30px_rgba(15,23,42,0.08)] dark:shadow-[0_8px_30px_rgba(0,0,0,0.45)] px-2 py-1.5">
+        <div className="grid grid-cols-4">
+          {ITEMS.map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onChange(id)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-all ${
+                  active
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 2} />
-                {id === 'today' && dueCount > 0 && (
-                  <span className="absolute -top-0.5 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
-                    {dueCount > 9 ? '9+' : dueCount}
-                  </span>
-                )}
-              </div>
-              <span className={`text-[11px] font-medium ${active ? 'font-semibold' : ''}`}>{label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </nav>
+                <div className="relative">
+                  <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.2 : 1.8} />
+                  {id === 'today' && dueCount > 0 && (
+                    <span
+                      className={`absolute -top-1 -right-2 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center ${
+                        active
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-rose-500 text-white ring-2 ring-white dark:ring-[#161c26]'
+                      }`}
+                    >
+                      {dueCount > 9 ? '9+' : dueCount}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-medium tracking-tight">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
   );
 }

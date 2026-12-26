@@ -121,9 +121,9 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm">
-      <div className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 animate-slide-up">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm">
+      <div className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#131820] shadow-2xl border border-slate-200/70 dark:border-white/[0.08] animate-slide-up">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-white/[0.06] shrink-0">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             {initial ? 'Edit Reminder' : 'New Reminder'}
           </h2>
@@ -143,7 +143,7 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 Quick Templates
               </p>
-              <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+              <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 no-scrollbar">
                 {QUICK_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.label}
@@ -511,7 +511,7 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
             </button>
             <button
               type="submit"
-              className="flex-[2] py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-sm"
+              className="flex-[2] py-3 rounded-2xl bg-slate-900 dark:bg-white hover:opacity-90 text-white dark:text-slate-900 font-semibold text-sm transition-opacity"
             >
               {initial ? 'Save Changes' : 'Create Reminder'}
             </button>

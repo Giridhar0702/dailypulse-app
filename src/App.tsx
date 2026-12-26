@@ -452,8 +452,8 @@ export function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      <main className="max-w-lg mx-auto px-4 pt-5 safe-top">
+    <div className="min-h-dvh bg-[#f6f7f9] dark:bg-[#0b0f14] text-slate-900 dark:text-slate-100">
+      <main className="max-w-lg mx-auto px-5 pt-4 safe-top">
         {activeTab === 'today' && (
           <TodayView
             occurrences={todayOccurrences}
@@ -531,9 +531,9 @@ export function App() {
             setEditingReminder(null);
             setFormOpen(true);
           }}
-          className="fixed right-4 bottom-24 sm:right-[calc(50%-15rem)] z-20 w-14 h-14 rounded-2xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white shadow-lg shadow-teal-600/30 flex items-center justify-center transition-all"
+          className="fixed right-5 bottom-[92px] sm:right-[calc(50%-15rem)] z-20 w-13 h-13 rounded-full bg-teal-600 hover:bg-teal-700 active:scale-95 text-white shadow-[0_8px_24px_rgba(13,148,136,0.35)] flex items-center justify-center transition-all"
         >
-          <Plus className="w-7 h-7" strokeWidth={2.5} />
+          <Plus className="w-6 h-6" strokeWidth={2.4} />
         </button>
       )}
 

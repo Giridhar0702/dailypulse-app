@@ -5,12 +5,20 @@
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: -0.011em;
   }
 
   body {
     overscroll-behavior-y: contain;
     min-height: 100dvh;
+    background-color: #f6f7f9;
+    color: #0f172a;
+  }
+
+  .dark body {
+    background-color: #0b0f14;
+    color: #f1f5f9;
   }
 }
 
@@ -22,28 +30,48 @@
   padding-top: max(env(safe-area-inset-top, 0px), 0.75rem);
 }
 
+.clean-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 16px rgba(15, 23, 42, 0.025);
+}
+
+.dark .clean-card {
+  background-color: #131820;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @keyframes pulse-ring {
   0% {
     transform: scale(0.92);
-    opacity: 0.75;
+    opacity: 0.65;
   }
   70% {
-    transform: scale(1.16);
+    transform: scale(1.18);
     opacity: 0;
   }
   100% {
-    transform: scale(1.16);
+    transform: scale(1.18);
     opacity: 0;
   }
 }
 
 .animate-pulse-ring {
-  animation: pulse-ring 1.9s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
 
 @keyframes slide-up {
   from {
-    transform: translateY(18px);
+    transform: translateY(16px);
     opacity: 0;
   }
   to {
@@ -53,5 +81,5 @@
 }
 
 .animate-slide-up {
-  animation: slide-up 0.22s ease-out;
+  animation: slide-up 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
