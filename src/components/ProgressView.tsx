@@ -6,6 +6,7 @@ import {
   getReminderTimesForDate,
   makeOccurrenceKey,
 } from '../utils/scheduler';
+import { ReminderIcon } from './ReminderIcon';
 
 interface ProgressViewProps {
   reminders: Reminder[];
@@ -132,7 +133,9 @@ export function ProgressView({ reminders, completions }: ProgressViewProps) {
               >
                 <div className="flex items-center justify-between gap-3 mb-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-[16px]">{reminder.icon}</span>
+                    <span className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-teal-700 dark:text-teal-300 shrink-0">
+                      <ReminderIcon icon={reminder.icon} className="w-4 h-4" />
+                    </span>
                     <span className="text-[14px] font-medium text-slate-900 dark:text-slate-100 truncate">
                       {reminder.title}
                     </span>

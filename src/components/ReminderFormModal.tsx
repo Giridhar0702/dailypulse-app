@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CalendarClock, Pill, Plus, Repeat, Trash2, X } from 'lucide-react';
 import type { FoodTiming, Reminder, ReminderKind } from '../types';
 import { COLOR_OPTIONS, ICON_OPTIONS, QUICK_TEMPLATES } from '../data/presets';
+import { ReminderIcon } from './ReminderIcon';
 
 interface ReminderFormModalProps {
   initial?: Reminder | null;
@@ -16,7 +17,7 @@ const FOLLOWUP_CHIPS = [0, 5, 10, 15, 30];
 export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModalProps) {
   const [kind, setKind] = useState<ReminderKind>(initial?.kind || 'interval');
   const [title, setTitle] = useState(initial?.title || '');
-  const [icon, setIcon] = useState(initial?.icon || '💧');
+  const [icon, setIcon] = useState(initial?.icon || 'droplets');
   const [color, setColor] = useState(initial?.color || 'teal');
   const [notes, setNotes] = useState(initial?.notes || '');
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
@@ -180,7 +181,7 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
                     onClick={() => applyTemplate(tpl.draft)}
                     className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100/90 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-[12px] font-medium text-slate-700 dark:text-slate-200 transition-colors"
                   >
-                    <span className="text-[13px]">{tpl.draft.icon}</span>
+                    <ReminderIcon icon={tpl.draft.icon} className="w-3.5 h-3.5 text-slate-500 dark:text-slate-300" />
                     <span>{tpl.label}</span>
                   </button>
                 ))}
@@ -204,15 +205,15 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
                       setKind(id);
                       if (!initial) {
                         if (id === 'medicine') {
-                          setIcon('💊');
+                          setIcon('pill');
                           setColor('rose');
                           setPersistent(true);
                         } else if (id === 'daily') {
-                          setIcon('🚶');
+                          setIcon('footprints');
                           setColor('emerald');
                           setPersistent(false);
                         } else {
-                          setIcon('💧');
+                          setIcon('droplets');
                           setColor('teal');
                           setPersistent(false);
                         }
@@ -261,18 +262,18 @@ export function ReminderFormModal({ initial, onSave, onClose }: ReminderFormModa
               Appearance
             </p>
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
-              {ICON_OPTIONS.map((em) => (
+              {ICON_OPTIONS.map((key) => (
                 <button
-                  key={em}
+                  key={key}
                   type="button"
-                  onClick={() => setIcon(em)}
-                  className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-[17px] transition-all ${
-                    icon === em
-                      ? 'bg-slate-900 dark:bg-white shadow-xs scale-105'
-                      : 'bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                  onClick={() => setIcon(key)}
+                  className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
+                    icon === key
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs scale-105'
+                      : 'bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
                   }`}
                 >
-                  {em}
+                  <ReminderIcon icon={key} className="w-4 h-4" />
                 </button>
               ))}
             </div>

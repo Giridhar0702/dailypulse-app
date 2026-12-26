@@ -1,6 +1,7 @@
 import { BellRing, Pencil, Trash2 } from 'lucide-react';
 import type { Reminder, ReminderKind } from '../types';
 import { formatIntervalLabel, formatTime12h } from '../utils/date';
+import { ReminderIcon } from './ReminderIcon';
 
 interface RemindersViewProps {
   reminders: Reminder[];
@@ -77,13 +78,13 @@ export function RemindersView({
                     >
                       <div className="flex items-center gap-3.5">
                         <span
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0 ${
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                             isMedicine
-                              ? 'bg-rose-50 dark:bg-rose-950/50'
-                              : 'bg-slate-100/90 dark:bg-slate-800/80'
+                              ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400'
+                              : 'bg-teal-50/80 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300'
                           }`}
                         >
-                          {reminder.icon}
+                          <ReminderIcon icon={reminder.icon} className="w-[18px] h-[18px]" strokeWidth={2} />
                         </span>
 
                         <button

@@ -46,6 +46,7 @@ import { SettingsView } from './components/SettingsView';
 import { ReminderFormModal } from './components/ReminderFormModal';
 import { AlertModal } from './components/AlertModal';
 import { InstallModal } from './components/InstallModal';
+import { PermissionGate } from './components/PermissionGate';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -69,6 +70,7 @@ export function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
+  const [gateDismissed, setGateDismissed] = useState(false);
 
   const notifiedKeysRef = useRef<Map<string, number>>(new Map());
   const dataRef = useRef<AppData>(data);
@@ -440,7 +442,7 @@ export function App() {
       title: 'Test Tablet Reminder',
       kind: 'medicine',
       enabled: true,
-      icon: '💊',
+      icon: 'pill',
       color: 'rose',
       dosage: '1 tablet',
       foodTiming: 'after_food',
@@ -698,6 +700,14 @@ export function App() {
 
       {/* Phone Install Guide Modal */}
       {installGuideOpen && <InstallModal onClose={() => setInstallGuideOpen(false)} />}
+
+      {/* Mandatory Notification & Alarm Permission Gate on launch */}
+      {!gateDismissed && notifPermission !== 'granted' && notifPermission !== 'unsupported' && (
+        <PermissionGate
+          onEnableNotifications={handleRequestPermission}
+          onContinueAnyway={isNativePlatform() ? undefined : () => setGateDismissed(true)}
+        />
+      )}
 
       {/* Toast */}
       {toast && (

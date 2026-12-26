@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Bell, Check, ChevronRight, Clock, RotateCcw, SkipForward } from 'lucide-react';
 import type { ScheduledOccurrence } from '../types';
 import { formatCountdown, formatIntervalLabel, formatTime12h, getReadableToday } from '../utils/date';
+import { ReminderIcon } from './ReminderIcon';
 
 interface TodayViewProps {
   occurrences: ScheduledOccurrence[];
@@ -95,15 +96,15 @@ export function TodayView({
             className="flex-1 min-w-0 text-left flex items-center gap-3"
           >
             <span
-              className={`w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 ${
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 isDone || isSkipped
-                  ? 'bg-slate-100 dark:bg-slate-800/60 grayscale opacity-60'
+                  ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400'
                   : isMedicine
-                    ? 'bg-rose-50 dark:bg-rose-950/50'
-                    : 'bg-slate-100/90 dark:bg-slate-800/80'
+                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400'
+                    : 'bg-teal-50/80 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300'
               }`}
             >
-              {occ.reminder.icon}
+              <ReminderIcon icon={occ.reminder.icon} className="w-[18px] h-[18px]" strokeWidth={2} />
             </span>
 
             <div className="flex-1 min-w-0">
@@ -268,8 +269,16 @@ export function TodayView({
                 </span>
               </div>
 
-              <h2 className="text-[19px] font-bold text-slate-900 dark:text-white tracking-tight mt-2 truncate">
-                {nextOccurrence.reminder.icon} {nextOccurrence.reminder.title}
+              <h2 className="text-[19px] font-bold text-slate-900 dark:text-white tracking-tight mt-2 truncate flex items-center gap-2">
+                <ReminderIcon
+                  icon={nextOccurrence.reminder.icon}
+                  className={`w-5 h-5 shrink-0 ${
+                    nextOccurrence.status === 'due'
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-teal-600 dark:text-teal-400'
+                  }`}
+                />
+                <span className="truncate">{nextOccurrence.reminder.title}</span>
               </h2>
 
               <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1.5">
@@ -325,11 +334,13 @@ export function TodayView({
         </div>
       ) : (
         <div className="clean-card rounded-3xl p-7 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/60 flex items-center justify-center mx-auto text-2xl">
-            ✨
-          </div>
+          <img
+            src="/images/empty-today.svg"
+            alt="No reminders"
+            className="w-36 h-24 mx-auto object-contain select-none"
+          />
           <h2 className="text-[16px] font-bold text-slate-900 dark:text-white mt-3">
-            All clear for today
+            {totalCount === 0 ? 'No reminders yet' : 'All clear for today'}
           </h2>
           <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1">
             {totalCount === 0

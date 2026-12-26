@@ -12,6 +12,7 @@ import {
 import type { ActiveAlert } from '../types';
 import { formatTime12h } from '../utils/date';
 import { startAlarmLoop } from '../utils/sound';
+import { ReminderIcon } from './ReminderIcon';
 
 interface AlertModalProps {
   alert: ActiveAlert;
@@ -141,7 +142,7 @@ export function AlertModal({
           {clockLabel}
         </p>
 
-        <div className="relative flex items-center justify-center w-28 h-28 rounded-full bg-white/10 text-5xl mt-8 mb-7">
+        <div className="relative flex items-center justify-center w-28 h-28 rounded-full bg-white/10 mt-8 mb-7">
           {!muted && (
             <>
               <span className={`absolute inset-0 rounded-full ${ringColor} animate-pulse-ring`} />
@@ -151,7 +152,7 @@ export function AlertModal({
               />
             </>
           )}
-          <span className="relative">{reminder.icon}</span>
+          <ReminderIcon icon={reminder.icon} className={`relative w-12 h-12 ${accentText}`} strokeWidth={1.8} />
         </div>
 
         <h1 className="text-[28px] font-bold tracking-tight leading-tight text-white">
