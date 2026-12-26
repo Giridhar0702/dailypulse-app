@@ -19,9 +19,11 @@ import {
   triggerVibration,
 } from './utils/notifications';
 import {
+  addNativeNotificationActionListener,
   getNativeNotificationPermission,
   isNativePlatform,
   requestNativeNotificationPermission,
+  scheduleNativeSnoozeNotification,
   sendNativeTestNotification,
   syncNativeScheduledNotifications,
 } from './utils/nativeNotifications';
@@ -215,11 +217,40 @@ export function App() {
         },
       }));
       notifiedKeysRef.current.delete(occ.occurrenceKey);
+      if (isNativePlatform()) {
+        scheduleNativeSnoozeNotification(occ.reminder, occ.scheduledTime, minutes);
+      }
       setActiveAlert((prev) => (prev?.occurrenceKey === occ.occurrenceKey ? null : prev));
       showToast(`Snoozed for ${minutes} min.`);
     },
     [showToast]
   );
+
+  // Listen for native Android pop-up notification taps & action buttons (even after cold start)
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    return addNativeNotificationActionListener(({ actionId, reminderId, scheduledTime, isFollowUp }) => {
+      if (!reminderId) return;
+      const reminder = data.reminders.find((r) => r.id === reminderId);
+      if (!reminder) return;
+      const hhmm = scheduledTime || reminder.time || '00:00';
+      const occurrenceKey = `${reminder.id}|${todayKey}|${hhmm}`;
+
+      if (actionId === 'done') {
+        markDone({ occurrenceKey, reminder, scheduledTime: hhmm });
+      } else if (actionId === 'snooze') {
+        snoozeOccurrence({ occurrenceKey, reminder, scheduledTime: hhmm }, data.settings.defaultSnoozeMinutes);
+      } else {
+        setActiveAlert({
+          occurrenceKey,
+          reminder,
+          scheduledTime: hhmm,
+          triggeredAt: Date.now(),
+          isFollowUp: Boolean(isFollowUp),
+        });
+      }
+    });
+  }, [data.reminders, data.settings.defaultSnoozeMinutes, markDone, snoozeOccurrence, todayKey]);
 
   // Listen for Service Worker notification clicks
   useEffect(() => {
