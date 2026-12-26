@@ -11,11 +11,17 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { AppSettings } from '../types';
+import { CloudSyncCard } from './CloudSyncCard';
 
 interface SettingsViewProps {
   settings: AppSettings;
   notificationPermission: NotificationPermission | 'unsupported';
   canInstallPwa: boolean;
+  userEmail: string | null;
+  syncing: boolean;
+  lastSyncedLabel: string | null;
+  onSyncNow: () => void;
+  onShowMessage: (msg: string) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onRequestPermission: () => void;
   onTestNotification: () => void;
@@ -30,6 +36,11 @@ export function SettingsView({
   settings,
   notificationPermission,
   canInstallPwa,
+  userEmail,
+  syncing,
+  lastSyncedLabel,
+  onSyncNow,
+  onShowMessage,
   onUpdateSettings,
   onRequestPermission,
   onTestNotification,
@@ -80,6 +91,20 @@ export function SettingsView({
           Settings
         </h1>
       </div>
+
+      {/* Cloud Sync Section */}
+      <section className="space-y-2">
+        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          Cloud Sync
+        </h2>
+        <CloudSyncCard
+          userEmail={userEmail}
+          syncing={syncing}
+          lastSyncedLabel={lastSyncedLabel}
+          onSyncNow={onSyncNow}
+          onMessage={onShowMessage}
+        />
+      </section>
 
       {/* Alerts Section */}
       <section className="space-y-2">

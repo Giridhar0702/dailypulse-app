@@ -28,6 +28,16 @@ import {
   syncNativeScheduledNotifications,
 } from './utils/nativeNotifications';
 import { playDoneChime, playReminderChime } from './utils/sound';
+import { supabase } from './lib/supabase';
+import {
+  deleteCompletionFromCloud,
+  deleteReminderFromCloud,
+  pushCompletionToCloud,
+  pushReminderToCloud,
+  pushSettingsToCloud,
+  syncAppDataWithCloud,
+} from './utils/cloudSync';
+import type { User } from '@supabase/supabase-js';
 import { BottomNav } from './components/BottomNav';
 import { TodayView } from './components/TodayView';
 import { RemindersView } from './components/RemindersView';
@@ -56,8 +66,15 @@ export function App() {
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
 
   const notifiedKeysRef = useRef<Map<string, number>>(new Map());
+  const dataRef = useRef<AppData>(data);
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -65,6 +82,51 @@ export function App() {
       setToast((prev) => (prev === message ? null : prev));
     }, 2800);
   }, []);
+
+  const performCloudSync = useCallback(
+    async (userId: string) => {
+      setSyncing(true);
+      try {
+        const result = await syncAppDataWithCloud(userId, dataRef.current);
+        if (result.error) {
+          showToast(`Sync issue: ${result.error}`);
+        } else {
+          setData(result.data);
+          setLastSyncedLabel(
+            new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          );
+        }
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Supabase auth session listener
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: sessionData }) => {
+      const user = sessionData.session?.user ?? null;
+      setAuthUser(user);
+      if (user) {
+        performCloudSync(user.id);
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user ?? null;
+      setAuthUser(user);
+      if (user) {
+        performCloudSync(user.id);
+      } else {
+        setLastSyncedLabel(null);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [performCloudSync]);
 
   // Persist data
   useEffect(() => {
@@ -135,6 +197,14 @@ export function App() {
 
   const markDone = useCallback(
     (occ: { occurrenceKey: string; reminder: Reminder; scheduledTime: string }) => {
+      const record = {
+        occurrenceKey: occ.occurrenceKey,
+        reminderId: occ.reminder.id,
+        date: todayKey,
+        scheduledTime: occ.scheduledTime,
+        status: 'done' as const,
+        completedAt: Date.now(),
+      };
       setData((prev) => {
         const nextSnoozes = { ...prev.snoozes };
         delete nextSnoozes[occ.occurrenceKey];
@@ -143,26 +213,28 @@ export function App() {
           snoozes: nextSnoozes,
           completions: {
             ...prev.completions,
-            [occ.occurrenceKey]: {
-              occurrenceKey: occ.occurrenceKey,
-              reminderId: occ.reminder.id,
-              date: todayKey,
-              scheduledTime: occ.scheduledTime,
-              status: 'done',
-              completedAt: Date.now(),
-            },
+            [occ.occurrenceKey]: record,
           },
         };
       });
+      if (authUser) pushCompletionToCloud(authUser.id, record);
       if (data.settings.soundEnabled) playDoneChime();
       setActiveAlert((prev) => (prev?.occurrenceKey === occ.occurrenceKey ? null : prev));
       showToast(occ.reminder.kind === 'medicine' ? 'Tablet marked taken!' : 'Marked as done!');
     },
-    [data.settings.soundEnabled, showToast, todayKey]
+    [authUser, data.settings.soundEnabled, showToast, todayKey]
   );
 
   const skipOccurrence = useCallback(
     (occ: { occurrenceKey: string; reminder: Reminder; scheduledTime: string }) => {
+      const record = {
+        occurrenceKey: occ.occurrenceKey,
+        reminderId: occ.reminder.id,
+        date: todayKey,
+        scheduledTime: occ.scheduledTime,
+        status: 'skipped' as const,
+        completedAt: Date.now(),
+      };
       setData((prev) => {
         const nextSnoozes = { ...prev.snoozes };
         delete nextSnoozes[occ.occurrenceKey];
@@ -171,21 +243,15 @@ export function App() {
           snoozes: nextSnoozes,
           completions: {
             ...prev.completions,
-            [occ.occurrenceKey]: {
-              occurrenceKey: occ.occurrenceKey,
-              reminderId: occ.reminder.id,
-              date: todayKey,
-              scheduledTime: occ.scheduledTime,
-              status: 'skipped',
-              completedAt: Date.now(),
-            },
+            [occ.occurrenceKey]: record,
           },
         };
       });
+      if (authUser) pushCompletionToCloud(authUser.id, record);
       setActiveAlert((prev) => (prev?.occurrenceKey === occ.occurrenceKey ? null : prev));
       showToast('Skipped for today.');
     },
-    [showToast, todayKey]
+    [authUser, showToast, todayKey]
   );
 
   const undoOccurrence = useCallback(
@@ -195,9 +261,10 @@ export function App() {
         delete next[occ.occurrenceKey];
         return { ...prev, completions: next };
       });
+      if (authUser) deleteCompletionFromCloud(occ.occurrenceKey);
       showToast('Restored to pending.');
     },
-    [showToast]
+    [authUser, showToast]
   );
 
   const snoozeOccurrence = useCallback(
@@ -410,16 +477,21 @@ export function App() {
           : [...prev.reminders, reminder],
       };
     });
+    if (authUser) pushReminderToCloud(authUser.id, reminder);
     setFormOpen(false);
     setEditingReminder(null);
     showToast(editingReminder ? 'Reminder updated!' : 'Reminder added!');
   };
 
   const handleToggleEnabled = (id: string) => {
-    setData((prev) => ({
-      ...prev,
-      reminders: prev.reminders.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
-    }));
+    setData((prev) => {
+      const updated = prev.reminders.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r));
+      if (authUser) {
+        const target = updated.find((r) => r.id === id);
+        if (target) pushReminderToCloud(authUser.id, target);
+      }
+      return { ...prev, reminders: updated };
+    });
   };
 
   const handleDeleteReminder = (id: string) => {
@@ -427,14 +499,16 @@ export function App() {
       ...prev,
       reminders: prev.reminders.filter((r) => r.id !== id),
     }));
+    if (authUser) deleteReminderFromCloud(id);
     showToast('Reminder deleted.');
   };
 
   const handleUpdateSettings = (patch: Partial<AppSettings>) => {
-    setData((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...patch },
-    }));
+    setData((prev) => {
+      const nextSettings = { ...prev.settings, ...patch };
+      if (authUser) pushSettingsToCloud(authUser.id, nextSettings);
+      return { ...prev, settings: nextSettings };
+    });
   };
 
   const handleInstallPwa = async () => {
@@ -541,6 +615,11 @@ export function App() {
             settings={data.settings}
             notificationPermission={notifPermission}
             canInstallPwa={Boolean(installPrompt)}
+            userEmail={authUser?.email ?? null}
+            syncing={syncing}
+            lastSyncedLabel={lastSyncedLabel}
+            onSyncNow={() => authUser && performCloudSync(authUser.id)}
+            onShowMessage={showToast}
             onUpdateSettings={handleUpdateSettings}
             onRequestPermission={handleRequestPermission}
             onTestNotification={handleTestNotification}
