@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import type { AppData, AppSettings, CompletionRecord, FoodTiming, Reminder, ReminderKind } from '../types';
+import { computeCurrentStreak, computeWeeklyStats } from './scheduler';
 
 interface DbReminderRow {
   id: string;
@@ -108,6 +109,32 @@ export async function deleteCompletionFromCloud(occurrenceKey: string): Promise<
   await supabase.from('completions').delete().eq('occurrence_key', occurrenceKey);
 }
 
+export async function pushDailyProgressToCloud(
+  userId: string,
+  reminders: Reminder[],
+  completions: Record<string, CompletionRecord>
+): Promise<void> {
+  try {
+    const weekly = computeWeeklyStats(reminders, completions);
+    const streak = computeCurrentStreak(reminders, completions);
+    const rows = weekly.map((day) => ({
+      id: `${userId}|${day.dateKey}`,
+      user_id: userId,
+      date: day.dateKey,
+      total_tasks: day.total,
+      completed_tasks: day.done,
+      percent: day.percent,
+      streak,
+      updated_at: new Date().toISOString(),
+    }));
+    if (rows.length > 0) {
+      await supabase.from('daily_progress').upsert(rows, { onConflict: 'id' });
+    }
+  } catch {
+    // Ignore if optional daily_progress table hasn't been created yet
+  }
+}
+
 export async function pushSettingsToCloud(userId: string, settings: AppSettings): Promise<void> {
   await supabase.from('user_settings').upsert(
     {
@@ -171,6 +198,25 @@ export async function syncAppDataWithCloud(
       ...cloudCompletions,
     };
 
+    // Push any local completions missing in the cloud (e.g., done offline or before signing in)
+    const missingCompletions = Object.values(localData.completions).filter(
+      (rec) => !cloudCompletions[rec.occurrenceKey]
+    );
+    if (missingCompletions.length > 0) {
+      await supabase.from('completions').upsert(
+        missingCompletions.map((record) => ({
+          occurrence_key: record.occurrenceKey,
+          user_id: userId,
+          reminder_id: record.reminderId,
+          date: record.date,
+          scheduled_time: record.scheduledTime,
+          status: record.status,
+          completed_at: record.completedAt,
+        })),
+        { onConflict: 'occurrence_key' }
+      );
+    }
+
     const mergedSettings: AppSettings = setRes.data?.settings
       ? { ...localData.settings, ...(setRes.data.settings as Partial<AppSettings>) }
       : localData.settings;
@@ -179,10 +225,17 @@ export async function syncAppDataWithCloud(
       await pushSettingsToCloud(userId, mergedSettings);
     }
 
+    const finalReminders = Array.from(mergedRemindersMap.values()).sort(
+      (a, b) => a.createdAt - b.createdAt
+    );
+
+    // Best-effort sync of aggregated daily progress summary table
+    await pushDailyProgressToCloud(userId, finalReminders, mergedCompletions);
+
     return {
       data: {
         ...localData,
-        reminders: Array.from(mergedRemindersMap.values()).sort((a, b) => a.createdAt - b.createdAt),
+        reminders: finalReminders,
         completions: mergedCompletions,
         settings: mergedSettings,
       },
